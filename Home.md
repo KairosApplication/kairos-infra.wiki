@@ -123,3 +123,15 @@ Provisionamento cria recursos cobrados na AWS: EKS, EC2, NAT, IPv4, armazenament
 Use branches `feat/`, `fix/`, `chore/`, `docs/`, `refactor/` ou `test/`, nunca `codex/`; commits em inglês no padrão `type(scope): description`. Labels devem refletir o diff: `terraform`, `github_actions`, `tests`, `security`, `documentation` e `chore` quando aplicáveis — não `java` por implantar uma API Java.
 
 Após o merge, atualizar esta seção de estado e os links da wiki para a main. README, guias versionados e wiki devem permanecer alinhados. Licença: [MIT](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/LICENSE).
+
+<!-- docs-bot:start -->
+## Documentação sincronizada
+
+Origem: `KairosApplication/kairos-infra` — branch `main`. Apenas conteúdo já integrado.
+
+- [Kairos Infra](Bot-README)
+- [Futura API consumida pelo agente](Bot-Doc-646f63732f6167656e742d6170692e6d64)
+- [Automacao AWS e deploy das APIs](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
+- [Operacao](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
+- [Instalacao](Bot-Doc-646f63732f73657475702e6d64)
+<!-- docs-bot:end -->
