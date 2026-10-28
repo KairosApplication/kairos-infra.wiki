@@ -132,6 +132,7 @@ Origem: `KairosApplication/kairos-infra` — branch `main`. Apenas conteúdo já
 - [Kairos Infra](Bot-README)
 - [Futura API consumida pelo agente](Bot-Doc-646f63732f6167656e742d6170692e6d64)
 - [Automacao AWS e deploy das APIs](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
+- [Fluxo completo com um unico botao](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64)
 - [Operacao](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
 - [Instalacao](Bot-Doc-646f63732f73657475702e6d64)
 <!-- docs-bot:end -->
