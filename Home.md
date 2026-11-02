@@ -1,138 +1,103 @@
 # Kairos Infra
 
-Infraestrutura AWS e automação centralizada de build e deploy das APIs Kairos, com Terraform, Amazon EKS Auto Mode, ECR, Helm e GitHub Actions. Consulte também a [wiki](https://github.com/KairosApplication/kairos-infra/wiki).
+Deploy centralizado das APIs Kairos na AWS. O ponto de entrada é **Actions → Deploy APIs to EKS → Run workflow → main**.
 
-## Estado atual
+O mesmo workflow instala ou atualiza os recursos gerenciados e as aplicações. Não é necessário executar os workflows internos separadamente. Esta wiki descreve o código da `main`; não comprova que uma execução de produção terminou com sucesso.
 
-Na revisão de 10/10/2026, a `main` contém apenas a licença. Esta documentação descreve a implementação da [PR #4](https://github.com/KairosApplication/kairos-infra/pull/4), na branch `feat/automated-infrastructure`, ainda em revisão. A [PR #3](https://github.com/KairosApplication/kairos-infra/pull/3) propõe validação estrutural e secret scan; conciliar o workflow de secret scan antes dos merges.
+## O que é publicado
 
-Código publicado e CI verde não comprovam provisionamento ou deploy real. A ativação depende de merge, configuração da conta AWS, estado remoto, roles, environments, runner privado e segredos runtime.
+| Serviço | Código de origem | Acesso | Dados |
+| --- | --- | --- | --- |
+| `mobile-api` — API principal | [kairos-springboot](https://github.com/KairosApplication/kairos-springboot) | URL HTTPS própria do CloudFront | PostgreSQL externo e Redis gerenciado |
+| `agent-api` — API consumida pelo agente de IA | [kairos-api-ia](https://github.com/KairosApplication/kairos-api-ia) | Outra URL HTTPS CloudFront; Bearer em `/api/v1/**` | MongoDB externo |
+| `redis-api` — API interna de dados/cache | [kairos-data/redis](https://github.com/KairosApplication/kairos-data/tree/main/redis) | Somente dentro do EKS, com chave interna | Redis gerenciado |
 
-## Serviços e arquitetura
+**`mobile-api` é o backend do aplicativo. Este repositório não publica o aplicativo Android/iOS, APK, lojas ou frontend web.** Não existe descoberta automática de todos os repos da organização: somente os serviços habilitados no [services.json](https://github.com/KairosApplication/kairos-infra/blob/main/services.json) entram no fluxo.
 
-O cadastro explícito em [services.json](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/services.json) é compartilhado pelo Terraform, bootstrap Kubernetes e matriz de deploy. Não há descoberta automática de todos os repositórios da organização.
+## Como executar
 
-| Serviço | Origem | Estado no cadastro |
-| --- | --- | --- |
-| `mobile-api` | [kairos-springboot](https://github.com/KairosApplication/kairos-springboot) | Habilitado; build Java 21. |
-| `agent-api` | [kairos-api-ia](https://github.com/KairosApplication/kairos-api-ia) | Modelo futuro desabilitado; não cria recursos por padrão. |
+1. Conferir a [configuração inicial](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64): Variables, Secrets, ambientes, App do runner e acesso OIDC à AWS.
+2. Abrir [Deploy APIs to EKS](https://github.com/KairosApplication/kairos-infra/actions/workflows/deploy-apis.yml).
+3. Clicar em **Run workflow**, selecionar **main** e executar.
+4. Acompanhar os jobs, liberar aprovações de ambiente quando solicitadas e conferir o resumo final.
+5. As URLs HTTPS de `mobile-api` e `agent-api` aparecem no resumo da etapa **edge**. Validar também login/sessões e chamadas reais dos clientes.
+
+No modo escolhido, `entrypoint: cloudfront`, a AWS fornece domínio `*.cloudfront.net` e certificado. Não precisa comprar domínio, configurar DNS ou solicitar ACM manualmente.
+
+## Etapas do fluxo completo
+
+1. Validação de configuração sem alterar a AWS.
+2. Validação do repositório, Terraform/Helm/scripts/API Redis e secret scan em paralelo.
+3. Bootstrap do bucket de estado e roles AWS.
+4. Plano Terraform salvo, verificado e aplicado: VPC, EKS Auto Mode, ECR, IAM, Redis gerenciado e máquina privada do runner.
+5. Sincronização de segredos e registro automático do runner via GitHub App e SSM.
+6. Plataforma Kubernetes: namespaces, RBAC, IngressClass e CSI/Pod Identity.
+7. Resolução da `main` de cada API, testes/build de imagens ausentes, publicação ECR e releases Helm por digest.
+8. Verificação privada da API Redis, autenticação e conexão Redis.
+9. Criação/atualização das origens VPC e distribuições CloudFront, seguida de `/health` público por HTTPS para as duas APIs.
+10. Resumo das etapas; falhas ou etapas obrigatórias puladas impedem conclusão com sucesso.
+
+## Arquitetura
 
 ```mermaid
 flowchart LR
-  Source[main da API cadastrada] --> Build[Actions do kairos-infra]
-  Build --> ECR[ECR: imagem imutável por SHA]
-  ECR --> EKS[Helm: release por digest no EKS]
-  Mobile[Aplicativo mobile] --> ALB[ALB HTTPS]
-  ALB --> EKS
-  EKS --> DB[(PostgreSQL existente)]
-  EKS --> Redis[(Redis compartilhado)]
-  Secrets[Secrets Manager + CSI + Pod Identity] --> EKS
+  Mobile[Mobile e web] --> CF1[CloudFront HTTPS principal]
+  Agent[Agente externo] --> CF2[CloudFront HTTPS IA]
+  CF1 --> ALB1[ALB privado principal]
+  CF2 --> ALB2[ALB privado IA]
+  ALB1 --> Main[mobile-api no EKS]
+  ALB2 --> IA[agent-api no EKS]
+  Main --> PG[(PostgreSQL externo)]
+  Main --> Data[redis-api privada no EKS]
+  Main --> Redis[(Redis gerenciado TLS)]
+  Data --> Redis
+  IA --> Mongo[(MongoDB externo)]
 ```
 
-## O que o repositório fornece
+CloudFront usa cache desabilitado e encaminha autenticação, cookies, query strings e métodos HTTP. O cliente acessa HTTPS; CloudFront chega ao ALB por conexão privada VPC. PostgreSQL e MongoDB devem existir e estar acessíveis a partir da AWS; o fluxo não cria nem migra esses bancos.
 
-- Terraform para estado S3, VPC em duas zonas, subnets privadas, NAT, EKS Auto Mode, ECR e IAM.
-- Roles distintas de provisionamento, publicação, deploy e runtime; autenticação OIDC e chaves AWS opcionais apenas no infra.
-- Metadados dos segredos no Secrets Manager; os valores runtime são preenchidos separadamente, fora do Git e do estado Terraform.
-- Chart Helm com HTTPS, probes, encerramento gradual, limites de recursos, NetworkPolicy e opções de HPA/PDB.
-- Runner privado opcional provisionado por Terraform; o registro no GitHub continua manual.
-- Testes simulados de Terraform, testes dos scripts/manifests e validação dos workflows.
+## Qual workflow usar
 
-## Estrutura e guias
-
-| Caminho | Responsabilidade |
+| Workflow | Uso |
 | --- | --- |
-| `terraform/bootstrap/` | Bucket de estado; o estado inicial é local e exige backup privado. |
-| `terraform/production/` | Rede, EKS, ECR, IAM, metadados de segredos e runner opcional. |
-| `charts/kairos-api/` | Chart compartilhado de aplicação. |
-| `environments/production/` | Values específicos de cada serviço. |
-| `services.json` | Serviços autorizados e habilitados. |
-| `platform/` e `scripts/` | Bootstrap, RBAC, validação de plano, seleção de serviços e release. |
-| `.github/workflows/` | CI, provisionamento e reconciliação central. |
-| `examples/mobile-api/` | Dockerfile Java 21 de fallback. |
-| `tests/` | Testes Python dos scripts e manifests renderizados. |
+| **Deploy APIs to EKS** (`deploy-apis.yml`) | Recomendado: valida e executa o fluxo completo na main. |
+| Complete EKS deployment (`full-deploy.yml`) | Implementação reutilizada pelo orquestrador; também possui disparo manual. |
+| Plan and provision AWS infrastructure (`provision.yml`) | Operação avançada de infraestrutura; execução avulsa depende de flags e roles configuradas. |
+| Deploy connected services (`reconcile.yml`) | Operação avançada de releases; pode consultar a main das APIs nos minutos 7 e 37, se habilitada. Não cria a distribuição CloudFront. |
+| Reusable release (`reusable-release.yml`) | Workflow interno chamado pelo reconcile para cada serviço. |
+| Repository validation, Validate infrastructure e Secret scan | Verificações de código/configuração; não comprovam deploy real. |
 
-- [Instalação](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/docs/setup.md): ferramentas, AWS, estado, bancos, plataforma, HTTPS e runner.
-- [Automação](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/docs/automation.md): variables, secrets, environments, roles e cadastro de novas APIs.
-- [Operação](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/docs/operations.md): rollout, rollback, rotação de segredos, escala e diagnóstico.
-- [API futura do agente](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/docs/agent-api.md): requisitos antes de habilitar o segundo serviço.
+O caminho completo não exige ativar `KAIROS_INFRA_ENABLED`, `KAIROS_PLATFORM_ENABLED` ou `KAIROS_RECONCILE_ENABLED`. As flags controlam as operações avulsas. Push em uma API não dispara diretamente o deploy do infra. Apenas abrir/mergear uma PR não executa o orquestrador manual; workflows avançados podem atuar se suas flags estiverem habilitadas.
 
-## Workflows
+## Atualizações e disponibilidade
 
-| Arquivo | Quando executa | Limite/resultado |
-| --- | --- | --- |
-| `validate.yml` | PR, push na main e manual | actionlint, fmt/validate/test Terraform e testes dos manifests; sem provisionar AWS. |
-| `secret-scan.yml` | Conforme seus eventos configurados | Gitleaks com saída mascarada. |
-| `provision.yml` | PR para main, push na main e manual | Com `KAIROS_INFRA_ENABLED=true`, gera plano real; só aplica fora de PR e na main. |
-| `reconcile.yml` | Manual, a cada 30 minutos e após provisionamento bem-sucedido na main | Com `KAIROS_RECONCILE_ENABLED=true`, resolve a main dos serviços e chama o release. |
-| `reusable-release.yml` | Chamada local pelo reconcile | Checkout por SHA, testes/build quando necessário, ECR e rollout EKS. |
+Terraform atualiza recursos sob seu estado; recursos criados fora dele exigem importação. Não adota qualquer aplicação da conta por nome. Planos com exclusão/substituição destrutiva são bloqueados. O estado CloudFront é separado em `production/cloudfront.tfstate` no mesmo bucket.
 
-O deploy executa exclusivamente no Actions de **kairos-infra**. Não instalar workflow chamador, Secrets AWS ou runner nas APIs nem no repositório `.github`. Push na API não dispara diretamente o infra; o agendamento pode atrasar. Para execução imediata, usar **Deploy connected services → Run workflow**, após a configuração.
+Helm usa `upgrade --install --atomic --wait`, readiness e rolling update com `maxUnavailable=0`/`maxSurge=1`. Isso reduz interrupções, mas depende de capacidade e dependências saudáveis. A API principal e a API de IA têm uma réplica; a API Redis tem duas. Não há garantia de indisponibilidade zero. Rollback de uma release não reverte banco, infraestrutura ou outra API.
 
-Para commits Java ainda sem imagem, o release executa `./mvnw --batch-mode --no-transfer-progress -Ppostgres-tests clean verify`. Imagens existentes são reutilizadas pela tag imutável do SHA e implantadas por digest. O pipeline verifica a origem e revalida o SHA atual da main antes do rollout.
+O código Java principal usa o perfil `postgres-tests`; a API de IA executa Maven sem esse perfil. A IA gerencia dados para o agente, não executa inferência. Escritas MongoDB permanecem desabilitadas nos values atuais.
 
-## Ordem de ativação
+## Guias
 
-1. Revisar e integrar a implementação, conciliando workflows das PRs abertas.
-2. Escolher conta/região, preparar roles OIDC de plan/apply/plataforma e criar o bucket de estado com `terraform/bootstrap`. Não versionar estado, planos ou tfvars reais.
-3. Configurar variables como `AWS_ACCOUNT_ID`, `AWS_REGION`, `TF_STATE_BUCKET`, `INFRA_CONFIG_JSON` e os ARNs das roles, conforme o [guia de automação](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/docs/automation.md).
-4. Criar os environments `infrastructure-plan`, `infrastructure-production` e `production`; exigir revisão antes de dar acesso AWS a código de PR e restringir produção à main.
-5. Habilitar `KAIROS_INFRA_ENABLED` após o bootstrap. Revisar o plano salvo antes do apply; o pipeline bloqueia exclusões e substituições destrutivas. Recursos existentes fora do estado exigem importação.
-6. Registrar o runner Linux privado com labels `self-hosted`, `linux`, `x64`, `kairos-eks`, restrito ao infra e fora do alcance de PRs não confiáveis. Só então habilitar `KAIROS_PLATFORM_ENABLED` e executar o bootstrap.
-7. Preencher o segredo runtime com `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` e `REDIS_URL`; preparar conectividade, domínio, certificado ACM e DNS.
-8. Configurar `EKS_CLUSTER_NAME` e `DEPLOY_CONFIG_JSON`. Para APIs privadas, usar GitHub App com Contents read, `DEPLOY_APP_ID` e secret `DEPLOY_APP_PRIVATE_KEY`, limitado às APIs cadastradas.
-9. Integrar o lock transacional PostgreSQL da [PR #31 da API](https://github.com/KairosApplication/kairos-springboot/pull/31) antes de ativar duas réplicas. Habilitar `KAIROS_RECONCILE_ENABLED`, executar o primeiro release e verificar login/sessão além de `/health`.
+- [Executar e repetir o deploy](Bot-Doc-646f63732f6465706c6f792d617069732e6d64)
+- [Variables, Secrets, OIDC e runner](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64)
+- [API de IA: MongoDB e Bearer](Bot-Doc-646f63732f6167656e742d6170692e6d64)
+- [Operação e diagnóstico](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
+- [Workflows avançados](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
+- [Instalação](Bot-Doc-646f63732f73657475702e6d64)
 
-Os comandos de instalação são para Bash/Linux/macOS/WSL. Terraform também pode ser executado no PowerShell. Exemplos de conta, IP e domínio nos guias são fictícios. Publicar documentação não ativa nenhum desses fluxos.
+O provisionamento real cria recursos cobrados na AWS, incluindo EKS, EC2, NAT, Redis, ALB, CloudFront, armazenamento e segredos. Consulte os planos e resultados de cada execução; documentação não é evidência de infraestrutura ativa.
 
-## Validação local sem AWS
-
-Ferramentas usadas pela CI: Terraform 1.13.5, Helm 3.19.0, Python 3.12 e actionlint 1.7.7. Execute na raiz do repositório:
-
-```sh
-terraform fmt -check -recursive terraform
-terraform -chdir=terraform/bootstrap init -backend=false -input=false -lockfile=readonly
-terraform -chdir=terraform/bootstrap validate
-terraform -chdir=terraform/production init -backend=false -input=false -lockfile=readonly
-terraform -chdir=terraform/production validate
-terraform -chdir=terraform/production test -no-color
-python -m pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v
-actionlint -shellcheck= .github/workflows/*.yml
-git diff --check
-```
-
-Os testes Terraform usam provider simulado; não criam recursos. Os testes Python verificam scripts e manifests renderizados, não um cluster real. Eles não substituem testes funcionais de produção. **Não executar plan/apply/destroy real para validar uma alteração documental.**
-
-## Operação, dados e limites
-
-- PostgreSQL e Redis são serviços existentes: este repo não provisiona nem migra bancos. Redis precisa ser compartilhado e acessível do cluster; `localhost` não funciona entre pods.
-- O mobile começa com duas réplicas em nós distintos e HPA desabilitado. A afinidade e `maxSurge=1` podem exigir um terceiro nó durante rollout.
-- Helm usa `--atomic --wait`: tenta reverter upgrades com falha; uma instalação inicial com falha é removida. Rollback não desfaz mudanças no banco.
-- O reconcile também corrige drift; rollback manual pode ser sobrescrito pelo próximo ciclo. Coordenar a pausa da reconciliação e a revisão de origem antes de uma reversão operacional.
-- Rotação no Secrets Manager não atualiza variáveis já carregadas na JVM; após sincronizar, reiniciar pods gradualmente. Nunca imprimir segredos em logs.
-- CloudWatch recebe logs do control plane. Logs da aplicação ficam inicialmente em stdout/stderr; retenção centralizada exige coletor separado.
-- ALB/HTTPS exige certificado e DNS preparados; HPA exige fonte de métricas instalada e validada.
-
-Consulte [operação](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/docs/operations.md) antes de alterar capacidade, segredos ou releases.
-
-## Custos e contribuição
-
-Provisionamento cria recursos cobrados na AWS: EKS, EC2, NAT, IPv4, armazenamento, ECR, Secrets Manager, logs e ALB após deploy público. Revise o plano, estime custos e configure orçamento antes de ativar. Esta documentação não comprova disponibilidade, custo final ou implantação real.
-
-Use branches `feat/`, `fix/`, `chore/`, `docs/`, `refactor/` ou `test/`, nunca `codex/`; commits em inglês no padrão `type(scope): description`. Labels devem refletir o diff: `terraform`, `github_actions`, `tests`, `security`, `documentation` e `chore` quando aplicáveis — não `java` por implantar uma API Java.
-
-Após o merge, atualizar esta seção de estado e os links da wiki para a main. README, guias versionados e wiki devem permanecer alinhados. Licença: [MIT](https://github.com/KairosApplication/kairos-infra/blob/feat/automated-infrastructure/LICENSE).
+Revisão documental: main [c3f3451](https://github.com/KairosApplication/kairos-infra/commit/c3f34516126efe60e103d41d5d7274abbc6e3e05), em 02/11/2026.
 
 <!-- docs-bot:start -->
 ## Documentação sincronizada
 
-Origem: `KairosApplication/kairos-infra` — branch `main`. Apenas conteúdo já integrado.
-
-- [Kairos Infra](Bot-README)
-- [Futura API consumida pelo agente](Bot-Doc-646f63732f6167656e742d6170692e6d64)
-- [Automacao AWS e deploy das APIs](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
-- [Fluxo completo com um unico botao](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64)
-- [Operacao](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
-- [Instalacao](Bot-Doc-646f63732f73657475702e6d64)
+- [README.md](Bot-README)
+- [docs/deploy-apis.md](Bot-Doc-646f63732f6465706c6f792d617069732e6d64)
+- [docs/full-deploy.md](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64)
+- [docs/agent-api.md](Bot-Doc-646f63732f6167656e742d6170692e6d64)
+- [docs/operations.md](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
+- [docs/automation.md](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
+- [docs/setup.md](Bot-Doc-646f63732f73657475702e6d64)
 <!-- docs-bot:end -->

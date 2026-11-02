@@ -1,6 +1,6 @@
 <!-- docs-bot:source KairosApplication/kairos-infra/README.md -->
 
-Fonte: [README.md](https://github.com/KairosApplication/kairos-infra/blob/main/README.md)
+Fonte: [README.md](https://github.com/KairosApplication/kairos-infra/blob/main/README.md) — revisado conforme a main `c3f3451`.
 
 # Kairos Infra
 
@@ -9,26 +9,30 @@ Redis gerenciado, ECR, Helm e GitHub Actions.
 
 ## Fluxo principal
 
-**Actions > Complete EKS deployment > Run workflow > main**
+[Orquestracao de validacao e deploy](Bot-Doc-646f63732f6465706c6f792d617069732e6d64): um botao para instalar ou atualizar.
 
-[Guia de configuracao inicial](https://github.com/KairosApplication/kairos-infra/blob/main/docs/full-deploy.md): Variables, Secrets, GitHub App,
+**Actions > Deploy APIs to EKS > Run workflow > main**
+
+[Guia de configuracao inicial](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64): Variables, Secrets, GitHub App,
 permissoes AWS e limites do fluxo.
 
 O workflow confere configuracao, prepara bucket/roles, provisiona a infraestrutura,
-registra o runner privado, instala a plataforma Kubernetes, publica as duas APIs
+registra o runner privado, instala a plataforma Kubernetes, publica a API principal, a API de IA e a API Redis interna
 e verifica conectividade privada, autenticacao e acesso ao Redis.
 
-A primeira identidade AWS, PostgreSQL existente e certificado ACM validado precisam
-ser fornecidos. DNS publico e migracoes do banco externo nao sao administrados por
-este fluxo. Uma PR/CI nao cria recursos AWS.
+A primeira identidade AWS e o PostgreSQL existente precisam ser fornecidos.
+Com entrypoint=cloudfront, o fluxo cria uma URL HTTPS da AWS sem dominio proprio,
+com ALB privado e cache desabilitado para a API. No modo custom-domain, fornecer
+certificado ACM validado e DNS. Migracoes do banco externo nao sao administradas
+por este fluxo. Uma PR/CI nao cria recursos AWS.
 
 ## Servicos
 
 | Servico | Origem | Acesso |
 | --- | --- | --- |
-| mobile-api | [kairos-springboot](https://github.com/KairosApplication/kairos-springboot) | HTTPS via ALB. |
+| mobile-api | [kairos-springboot](https://github.com/KairosApplication/kairos-springboot) | HTTPS via CloudFront (dominio AWS) ou ALB com dominio/certificado proprio. |
 | redis-api | [kairos-data/redis](https://github.com/KairosApplication/kairos-data/tree/main/redis) | Somente interno, chamado pela API principal. |
-| agent-api | Modelo futuro | Desabilitado. |
+| agent-api | [kairos-api-ia](https://github.com/KairosApplication/kairos-api-ia) | HTTPS CloudFront para o agente externo, com token Bearer. |
 
 O cadastro services.json e compartilhado por Terraform, bootstrap e build/deploy.
 Nao ha descoberta nem publicacao de todos os repositorios da organizacao.
@@ -53,7 +57,8 @@ flowchart LR
 
 | Workflow | Uso |
 | --- | --- |
-| Complete EKS deployment | Caminho principal: primeira instalacao e atualizacao completa. |
+| Deploy APIs to EKS | Valida configuracao, repositorio, infraestrutura e segredos, e espera todo o deploy terminar. |
+| Complete EKS deployment | Etapa reutilizada pelo orquestrador para provisionar e implantar. |
 | Plan and provision AWS infrastructure | Operacao avancada da infra; exige flags e roles configuradas separadamente. |
 | Deploy connected services | Operacao avancada de aplicacoes; manual ou periodica, apos configuracao. |
 | Validate infrastructure | Terraform simulado, scripts, Helm e build/testes reais da API Redis sem AWS. |
@@ -118,9 +123,9 @@ inicial e cria recursos cobrados: EKS, nos, Redis, NAT, ALB, runner, segredos e 
 - O reconcile também corrige drift; rollback manual pode ser sobrescrito pelo próximo ciclo. Coordenar a pausa da reconciliação e a revisão de origem antes de uma reversão operacional.
 - Rotação no Secrets Manager não atualiza variáveis já carregadas na JVM; após sincronizar, reiniciar pods gradualmente. Nunca imprimir segredos em logs.
 - CloudWatch recebe logs do control plane. Logs da aplicação ficam inicialmente em stdout/stderr; retenção centralizada exige coletor separado.
-- ALB/HTTPS exige certificado e DNS preparados; HPA exige fonte de métricas instalada e validada.
+- CloudFront fornece HTTPS com dominio AWS; HTTPS direto no ALB exige certificado e DNS proprios. HPA exige fonte de métricas instalada e validada.
 
-Consulte [operação](https://github.com/KairosApplication/kairos-infra/blob/main/docs/operations.md) antes de alterar capacidade, segredos ou releases.
+Consulte [operação](Bot-Doc-646f63732f6f7065726174696f6e732e6d64) antes de alterar capacidade, segredos ou releases.
 
 ## Custos e contribuição
 
@@ -133,9 +138,9 @@ Após o merge, atualizar esta seção de estado e os links da wiki para a main. 
 <!-- docs-bot:start -->
 ## Documentação
 
-- [Configuracao inicial do deploy completo](https://github.com/KairosApplication/kairos-infra/blob/main/docs/full-deploy.md)
-- [Futura API consumida pelo agente](https://github.com/KairosApplication/kairos-infra/blob/main/docs/agent-api.md)
-- [Automacao AWS e deploy das APIs](https://github.com/KairosApplication/kairos-infra/blob/main/docs/automation.md)
-- [Operacao](https://github.com/KairosApplication/kairos-infra/blob/main/docs/operations.md)
-- [Instalacao](https://github.com/KairosApplication/kairos-infra/blob/main/docs/setup.md)
+- [Configuracao inicial do deploy completo](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64)
+- [API consumida pelo agente](Bot-Doc-646f63732f6167656e742d6170692e6d64)
+- [Automacao AWS e deploy das APIs](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
+- [Operacao](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
+- [Instalacao](Bot-Doc-646f63732f73657475702e6d64)
 <!-- docs-bot:end -->
