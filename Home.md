@@ -15,7 +15,7 @@ O cadastro explícito em [services.json](https://github.com/KairosApplication/ka
 | Serviço | Origem | Estado no cadastro |
 | --- | --- | --- |
 | `mobile-api` | [kairos-springboot](https://github.com/KairosApplication/kairos-springboot) | Habilitado; build Java 21. |
-| `agent-api` | Ainda sem repositório definido | Modelo futuro desabilitado; não cria recursos por padrão. |
+| `agent-api` | kairos-api-ia(https://github.com/KairosApplication/kairos-api-ia) | Modelo futuro desabilitado; não cria recursos por padrão. |
 
 ```mermaid
 flowchart LR
