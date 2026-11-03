@@ -93,11 +93,14 @@ Revisão documental: main [c3f3451](https://github.com/KairosApplication/kairos-
 <!-- docs-bot:start -->
 ## Documentação sincronizada
 
-- [README.md](Bot-README)
-- [docs/deploy-apis.md](Bot-Doc-646f63732f6465706c6f792d617069732e6d64)
-- [docs/full-deploy.md](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64)
-- [docs/agent-api.md](Bot-Doc-646f63732f6167656e742d6170692e6d64)
-- [docs/operations.md](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
-- [docs/automation.md](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
-- [docs/setup.md](Bot-Doc-646f63732f73657475702e6d64)
+Origem: `KairosApplication/kairos-infra` — branch `main`. Apenas conteúdo já integrado.
+
+- [Kairos Infra](Bot-README)
+- [API de dados para o agente de IA](Bot-Doc-646f63732f6167656e742d6170692e6d64)
+- [Automacao AWS e deploy das APIs](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
+- [Publicar ou atualizar as APIs no EKS](Bot-Doc-646f63732f6465706c6f792d617069732e6d64)
+- [Revisão do fluxo de deploy — 02/11/2026](Bot-Doc-646f63732f6465706c6f796d656e742d7265766965772e6d64)
+- [Fluxo completo com um unico botao](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64)
+- [Operacao](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
+- [Instalacao](Bot-Doc-646f63732f73657475702e6d64)
 <!-- docs-bot:end -->

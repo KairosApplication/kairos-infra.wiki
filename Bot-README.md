@@ -1,6 +1,6 @@
 <!-- docs-bot:source KairosApplication/kairos-infra/README.md -->
 
-Fonte: [README.md](https://github.com/KairosApplication/kairos-infra/blob/main/README.md) — revisado conforme a main `c3f3451`.
+Fonte: [README.md](https://github.com/KairosApplication/kairos-infra/blob/main/README.md)
 
 # Kairos Infra
 
@@ -9,11 +9,11 @@ Redis gerenciado, ECR, Helm e GitHub Actions.
 
 ## Fluxo principal
 
-[Orquestracao de validacao e deploy](Bot-Doc-646f63732f6465706c6f792d617069732e6d64): um botao para instalar ou atualizar.
+[Orquestracao de validacao e deploy](https://github.com/KairosApplication/kairos-infra/blob/main/docs/deploy-apis.md): um botao para instalar ou atualizar.
 
 **Actions > Deploy APIs to EKS > Run workflow > main**
 
-[Guia de configuracao inicial](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64): Variables, Secrets, GitHub App,
+[Guia de configuracao inicial](https://github.com/KairosApplication/kairos-infra/blob/main/docs/full-deploy.md): Variables, Secrets, GitHub App,
 permissoes AWS e limites do fluxo.
 
 O workflow confere configuracao, prepara bucket/roles, provisiona a infraestrutura,
@@ -125,7 +125,7 @@ inicial e cria recursos cobrados: EKS, nos, Redis, NAT, ALB, runner, segredos e 
 - CloudWatch recebe logs do control plane. Logs da aplicação ficam inicialmente em stdout/stderr; retenção centralizada exige coletor separado.
 - CloudFront fornece HTTPS com dominio AWS; HTTPS direto no ALB exige certificado e DNS proprios. HPA exige fonte de métricas instalada e validada.
 
-Consulte [operação](Bot-Doc-646f63732f6f7065726174696f6e732e6d64) antes de alterar capacidade, segredos ou releases.
+Consulte [operação](https://github.com/KairosApplication/kairos-infra/blob/main/docs/operations.md) antes de alterar capacidade, segredos ou releases.
 
 ## Custos e contribuição
 
@@ -138,9 +138,9 @@ Após o merge, atualizar esta seção de estado e os links da wiki para a main. 
 <!-- docs-bot:start -->
 ## Documentação
 
-- [Configuracao inicial do deploy completo](Bot-Doc-646f63732f66756c6c2d6465706c6f792e6d64)
-- [API consumida pelo agente](Bot-Doc-646f63732f6167656e742d6170692e6d64)
-- [Automacao AWS e deploy das APIs](Bot-Doc-646f63732f6175746f6d6174696f6e2e6d64)
-- [Operacao](Bot-Doc-646f63732f6f7065726174696f6e732e6d64)
-- [Instalacao](Bot-Doc-646f63732f73657475702e6d64)
+- [Configuracao inicial do deploy completo](https://github.com/KairosApplication/kairos-infra/blob/main/docs/full-deploy.md)
+- [API consumida pelo agente](https://github.com/KairosApplication/kairos-infra/blob/main/docs/agent-api.md)
+- [Automacao AWS e deploy das APIs](https://github.com/KairosApplication/kairos-infra/blob/main/docs/automation.md)
+- [Operacao](https://github.com/KairosApplication/kairos-infra/blob/main/docs/operations.md)
+- [Instalacao](https://github.com/KairosApplication/kairos-infra/blob/main/docs/setup.md)
 <!-- docs-bot:end -->
